@@ -136,11 +136,17 @@ class ProgressViewModel(
             allHabits
         ) { logs, tasks, habits ->
             val result = mutableListOf<Pair<Float, Float>>()
+
+
             val existingTaskIds = tasks.map { it.id }.toSet()
+            val existingHabitIds = habits.map { it.id }.toSet()
             val validLogs = logs.filter { log ->
-                log.isHabit || (log.taskId != null && existingTaskIds.contains(log.taskId))
+                if (log.isHabit) {
+                    log.habitId != null && existingHabitIds.contains(log.habitId)
+                } else {
+                    log.taskId != null && existingTaskIds.contains(log.taskId)
+                }
             }
-            val totalHabitsCount = habits.size
 
             for (i in 0..29) {
                 val dayCal = Calendar.getInstance().apply {
@@ -148,14 +154,32 @@ class ProgressViewModel(
                     set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
                 }
                 val dayStart = dayCal.timeInMillis
+                val dayOfWeek = dayCal.get(Calendar.DAY_OF_WEEK)
+                val dayOfMonth = dayCal.get(Calendar.DAY_OF_MONTH)
 
                 val dayTasks = tasks.filter { isSameDay(it.dueDate ?: 0, dayStart) }
                 val totalTasks = dayTasks.size
-                val completedTasks = validLogs.count { !it.isHabit && it.isCompleted && isSameDay(it.dateMillis, dayStart) }
-                val completedHabits = validLogs.count { it.isHabit && it.isCompleted && isSameDay(it.dateMillis, dayStart) }
+                val completedTasks = validLogs.count {
+                    !it.isHabit && it.isCompleted && isSameDay(it.dateMillis, dayStart)
+                }
+
+                val dayHabits = habits.filter { habit ->
+                    when (habit.frequencyType) {
+                        "daily" -> true
+                        "weekly" -> habit.frequencyDays.split(",").map { it.trim() }
+                            .contains(dayOfWeek.toString())
+                        "monthly" -> habit.frequencyDates.split(",").map { it.trim() }
+                            .contains(dayOfMonth.toString())
+                        else -> true
+                    }
+                }
+                val totalHabits = dayHabits.size
+                val completedHabits = validLogs.count {
+                    it.isHabit && it.isCompleted && isSameDay(it.dateMillis, dayStart)
+                }
 
                 val taskProductivity = if (totalTasks == 0) 0f else completedTasks.toFloat() / totalTasks
-                val habitProductivity = if (totalHabitsCount == 0) 0f else completedHabits.toFloat() / totalHabitsCount
+                val habitProductivity = if (totalHabits == 0) 0f else completedHabits.toFloat() / totalHabits
 
                 result.add(Pair(taskProductivity, habitProductivity))
             }
